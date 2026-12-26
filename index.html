@@ -399,6 +399,16 @@
         preview: 'pastel'
       },
       {
+        name: 'Paintchips',
+        kind: 'app',
+        tag: 'Coloring book',
+        desc: 'Color by number or pick any color you like, on 47 built-in pictures or your own photos. Add it to your Home Screen to use it like an app.',
+        status: 'live',
+        href: './paintchips/',
+        accent: '#cf2f68',
+        preview: 'paintchips'
+      },
+      {
         name: 'Skull King Scorer',
         kind: 'app',
         tag: 'Card game score keeper',
@@ -707,6 +717,17 @@
       return wrap;
     }
 
+    function makePaintchipsPreview() {
+      const chip = (deg, color, n) => `<g transform="rotate(${deg})"><rect x="-15" y="-88" width="30" height="88" rx="4" fill="#fff"/><path d="M-15-84a4 4 0 0 1 4-4h22a4 4 0 0 1 4 4v54h-30z" fill="${color}"/><text y="-52" text-anchor="middle" font-family="system-ui,sans-serif" font-size="20" font-weight="800" fill="#fff">${n}</text></g>`;
+      const wrap = document.createElement('div');
+      wrap.className = 'cab-icon';
+      wrap.innerHTML = `
+        <svg viewBox="0 0 200 120" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+          <g transform="translate(100 110)">${chip(-56, '#7a35e0', 4)}${chip(56, '#1f8fd6', 5)}${chip(-28, '#2fa59a', 2)}${chip(28, '#e79a12', 3)}${chip(0, '#cf2f68', 1)}<circle cy="-9" r="4" fill="#20304a"/></g>
+        </svg>`;
+      return wrap;
+    }
+
     function buildScreen(p) {
       const screen = document.createElement('div');
       screen.className = 'screen';
@@ -724,6 +745,8 @@
         screen.appendChild(makeCrosswordPreview());
       } else if (p.preview === 'pastel') {
         screen.appendChild(makePastelPreview());
+      } else if (p.preview === 'paintchips') {
+        screen.appendChild(makePaintchipsPreview());
       } else if (p.preview === 'bobs') {
         screen.appendChild(makeBobsPreview());
       } else {

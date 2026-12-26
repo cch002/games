@@ -1,0 +1,23 @@
+{
+  "name": "Paintchips",
+  "short_name": "Paintchips",
+  "description": "Color by number, color freely, or color your own photos.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#dbe5ea",
+  "theme_color": "#dbe5ea",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
