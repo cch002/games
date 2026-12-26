@@ -78,6 +78,17 @@
   .tbtn:hover { background: rgba(255,255,255,.06); border-color: var(--line); }
   .tbtn.on { color: var(--amber); }
 
+  #cheat {
+    position: fixed; z-index: 6; width: 210px; padding: 8px 12px 6px;
+    top: calc(60px + env(safe-area-inset-top)); right: 8px;
+  }
+  #cheat label {
+    display: flex; justify-content: space-between;
+    font-family: 'Space Mono', monospace; font-size: .62rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+  }
+  #cheat b { color: var(--amber); }
+  #cheat input { width: 100%; accent-color: var(--amber); }
+
   /* ---------- leaderboard ---------- */
   #board {
     position: fixed; z-index: 4;
@@ -276,7 +287,10 @@
     #fronts { order: 5; }
     #feed { bottom: calc(196px + env(safe-area-inset-bottom)); }
     #board { width: 190px; }
-    #banner { top: calc(100px + env(safe-area-inset-top)); max-width: calc(100% - 16px); }
+    #cheat { width: 160px; }
+    .tools { gap: 3px; }
+    .tbtn { min-width: 30px; padding: 0 4px; }
+    #banner { top: calc(122px + env(safe-area-inset-top)); max-width: calc(100% - 16px); }
     .brand .title { display: none; }
   }
   @media (pointer: coarse) { .keyhint { display: none; } }
@@ -299,10 +313,16 @@
     <button class="tbtn" id="zoomOut" title="Zoom out (-)">&minus;</button>
     <button class="tbtn" id="zoomIn" title="Zoom in (+)">+</button>
     <button class="tbtn" id="homeBtn" title="Center on your territory (H)">&#9678;</button>
+    <button class="tbtn" id="cheatBtn" title="Cheat: faster troops (X)" aria-pressed="false">&#9889;&#xFE0E;</button>
     <button class="tbtn" id="speedBtn" title="Game speed">1&times;</button>
     <button class="tbtn" id="pauseBtn" title="Pause (Space)">&#10073;&#10073;</button>
     <button class="tbtn" id="menuBtn" title="Menu (Esc)">&#9776;</button>
   </div>
+</div>
+
+<div id="cheat" class="pill hidden">
+  <label for="cheatIn"><span>Troop growth</span><b id="cheatVal"></b></label>
+  <input type="range" id="cheatIn" min="2" max="50">
 </div>
 
 <div id="board" class="pill hidden">
@@ -395,11 +415,6 @@
       </div>
     </div>
 
-    <div class="field">
-      <label for="cheatIn"><span>Cheat: troop growth</span><b id="cheatVal">Off</b></label>
-      <input type="range" id="cheatIn" min="1" max="50" value="1">
-    </div>
-
     <button class="go" id="startBtn">Deploy</button>
     <button class="ghost hidden" id="resumeBtn">Resume game</button>
 
@@ -412,7 +427,7 @@
         <li>Tap land across water and a <b>boat</b> sails your troops there (up to 3 at once).</li>
         <li><b>Gold</b> accrues with territory. Build <b>Cities</b> for more troops and gold, <b>Posts</b> to harden a border, and a <b>Silo</b> to launch <b>Atom bombs</b>.</li>
         <li>Tap one of your outgoing attack chips to <b>retreat</b> and recover most of those troops.</li>
-        <li><b>Cheat:</b> the troop growth slider multiplies how fast your troops regrow. Open the menu to change it mid-game.</li>
+        <li><b>Losing?</b> Tap &#9889;&#xFE0E; during a game (or press <kbd>X</kbd>) to cheat: your troops grow faster, by however much you set on the slider. Tap again to stop.</li>
         <li>Own 80% of the land, or be the last one standing, to win.</li>
         <li>Drag to pan, pinch or scroll to zoom. Keys: <kbd>1</kbd>&ndash;<kbd>0</kbd> ratio, <kbd>C</kbd> <kbd>D</kbd> <kbd>S</kbd> <kbd>N</kbd> build, <kbd>H</kbd> home, <kbd>Space</kbd> pause.</li>
       </ul>
@@ -502,6 +517,7 @@ let bldAt = new Map();
 let falloutTiles = [];
 let phase = 'menu';      // menu | spawn | play | over
 let tickN = 0, playStart = 0, spawnLeft = 0;
+let cheatOn = false;       // toggled mid-game; settings.cheat only remembers the multiplier
 let paused = false, speed = 1, mode = null, ratio = 0.30;
 let stamp = 1, vstamp = 1;
 let spectating = false, endInfo = null;
@@ -510,7 +526,7 @@ const cam = { x: 0, y: 0, s: 2, min: 0.5, max: 40 };
 const front = [];
 const NBa = new Int32Array(4), NBb = new Int32Array(4), NBc = new Int32Array(4);
 
-const settings = { name: '', color: HUMAN_COLORS[0], map: 'continents', size: 'm', bots: 14, diff: 'normal', cheat: 1 };
+const settings = { name: '', color: HUMAN_COLORS[0], map: 'continents', size: 'm', bots: 14, diff: 'normal', cheat: 5 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('frontlines.settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('frontlines.settings', JSON.stringify(settings)); } catch (e) {} }
 
@@ -728,7 +744,7 @@ function maxTroops(P) { return 3000 + P.tiles * 30 + P.nb.city * 12000; }
 function troopGrowth(P) {                                                   // per tick
   const mx = maxTroops(P);
   if (P.troops >= mx) return -(P.troops - mx) * 0.02;
-  const edge = P.human ? (PLAYER_GROWTH[settings.diff] || 1) * settings.cheat : 1;
+  const edge = P.human ? (PLAYER_GROWTH[settings.diff] || 1) * (cheatOn ? settings.cheat : 1) : 1;
   const g = (2 + Math.pow(Math.max(P.troops, 1), 0.7) / 30) * (1 - P.troops / mx) * 2.1 * edge;
   return Math.min(g, mx - P.troops);     // big cheat multipliers must not overshoot the cap
 }
@@ -1066,7 +1082,7 @@ function botThink(P) {
    Game flow
    ====================================================================== */
 function newGame() {
-  phase = 'spawn'; tickN = 0; spectating = false; endInfo = null; mode = null; paused = false;
+  phase = 'spawn'; tickN = 0; spectating = false; endInfo = null; mode = null; paused = false; setCheat(false);
   attacks = []; boats = []; missiles = []; booms = []; ripples = []; buildings = []; bldAt = new Map(); falloutTiles = [];
   const seed = (Math.random() * 2 ** 31) | 0;
   rng = mulberry32(seed ^ 0x5bd1e995);
@@ -1187,7 +1203,7 @@ function checkEnd() {
   if (top) return finish(false, `${top.name} has conquered the world.`);
 }
 function finish(win, text) {
-  phase = 'over'; mode = null;
+  phase = 'over'; mode = null; setCheat(false);
   const ranked = players.filter(Boolean).sort((a, b) => b.tiles - a.tiles || b.deadAt - a.deadAt);
   endInfo = { win, text, time: tickN - playStart, peak: me.peak / landCount, rank: ranked.indexOf(me) + 1 };
   $('endTitle').textContent = win ? 'Victory' : 'Defeat';
@@ -1426,7 +1442,7 @@ function updateHud() {
   $('troopBar').style.width = clamp(me.troops / mx * 100, 0, 100) + '%';
   const opt = me.troops / mx, gr = troopGrowth(me) * 10;
   $('troopMax').textContent = (gr < 0 ? '-' : '+') + fmt(Math.abs(gr)) + '/s' + (opt > 0.6 ? ' · attack!' : opt < 0.2 ? ' · hold' : '');
-  $('cheatTag').textContent = settings.cheat > 1 ? settings.cheat + '×' : '';
+  $('cheatTag').textContent = cheatOn ? settings.cheat + '×' : '';
   $('goldVal').textContent = fmt(me.gold);
   $('goldRate').textContent = '+' + fmt(goldRate(me) * 10) + '/s';
   $('landPct').textContent = (me.tiles / Math.max(1, landCount) * 100).toFixed(1) + '% land · ' + fmt(me.tiles) + ' tiles';
@@ -1641,6 +1657,25 @@ $('homeBtn').onclick = () => { if (me && me.alive) centerOn(me); else fitCamera(
 $('menuBtn').onclick = openMenu;
 $('boardHead').onclick = () => $('board').classList.toggle('collapsed');
 
+settings.cheat = Math.round(Number(settings.cheat)) || 5;
+if (settings.cheat < 2 || settings.cheat > 50) settings.cheat = 5;
+$('cheatIn').value = settings.cheat; $('cheatVal').textContent = settings.cheat + '×';
+function setCheat(on) {
+  cheatOn = on;
+  $('cheatBtn').classList.toggle('on', on); $('cheatBtn').setAttribute('aria-pressed', on);
+  $('cheat').classList.toggle('hidden', !on);
+}
+function toggleCheat() {
+  if (phase !== 'play' || !me.alive) return;
+  setCheat(!cheatOn); updateHud();
+  addFeed(cheatOn ? `Cheat on: troops grow ${settings.cheat}× faster` : 'Cheat off', 'info');
+}
+$('cheatBtn').onclick = toggleCheat;
+$('cheatIn').addEventListener('input', e => {
+  settings.cheat = Number(e.target.value); $('cheatVal').textContent = settings.cheat + '×';
+  saveSettings(); updateHud();
+});
+
 let pausedByMenu = false;
 function openMenu() {
   if (phase === 'menu') return;
@@ -1661,6 +1696,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'd') setMode('post');
   else if (k === 's') setMode('silo');
   else if (k === 'n') setMode('atom');
+  else if (k === 'x') toggleCheat();
   else if (k === 'h') $('homeBtn').onclick();
   else if (k === '+' || k === '=') $('zoomIn').onclick();
   else if (k === '-') $('zoomOut').onclick();
@@ -1683,10 +1719,6 @@ $('nameIn').value = settings.name;
 $('nameIn').addEventListener('input', e => { settings.name = e.target.value; saveSettings(); });
 $('botsIn').value = settings.bots; $('botsVal').textContent = settings.bots;
 $('botsIn').addEventListener('input', e => { settings.bots = Number(e.target.value); $('botsVal').textContent = settings.bots; saveSettings(); });
-settings.cheat = clamp(Math.round(Number(settings.cheat)) || 1, 1, 50);
-function syncCheat() { $('cheatVal').textContent = settings.cheat > 1 ? settings.cheat + '×' : 'Off'; }
-$('cheatIn').value = settings.cheat; syncCheat();
-$('cheatIn').addEventListener('input', e => { settings.cheat = Number(e.target.value); syncCheat(); saveSettings(); if (me) updateHud(); });
 (function swatches() {
   const el = $('swatches');
   if (!HUMAN_COLORS.includes(settings.color)) settings.color = HUMAN_COLORS[0];
