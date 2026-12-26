@@ -151,6 +151,8 @@
   .stat .val { font-family: 'Space Mono', monospace; font-weight: 700; font-size: 1.05rem; line-height: 1.3; white-space: nowrap; }
   .stat .val small { font-size: .7rem; color: var(--muted); font-weight: 400; }
   .bar { height: 5px; border-radius: 3px; background: #1d2232; overflow: hidden; margin-top: 3px; }
+  .bar { position: relative; }
+  .bar u { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--amber); }
   .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #1e88e5, var(--cyan)); border-radius: 3px; transition: width .2s linear; }
   #goldVal { color: var(--amber); }
   .ratio input { width: 100%; accent-color: var(--red); margin-top: 6px; height: 18px; }
@@ -316,7 +318,7 @@
   <div class="stat">
     <div class="lbl"><span>Troops</span><span id="troopMax"></span></div>
     <div class="val" id="troopVal">0</div>
-    <div class="bar"><i id="troopBar"></i></div>
+    <div class="bar" title="The mark is where troops regrow fastest"><i id="troopBar"></i><u id="troopPeak"></u></div>
   </div>
   <div class="stat">
     <div class="lbl"><span>Gold</span><span id="goldRate"></span></div>
@@ -401,7 +403,7 @@
       <ul>
         <li><b>Pick a start.</b> When the map appears, tap anywhere on land to place your capital. You have a few seconds to move it.</li>
         <li><b>Attack</b> by tapping land next to you. Grey land is unclaimed and cheap; another nation's land costs more the denser their troops are.</li>
-        <li>The <b>attack ratio</b> slider sets what share of your troops each tap sends. Troops regrow fastest when you are about half full.</li>
+        <li>The <b>attack ratio</b> slider sets what share of your troops each tap sends. Troops regrow fastest around 40% full (the mark on the troop bar). Attack when you are above it, hold when you are well below.</li>
         <li>Tap land across water and a <b>boat</b> sails your troops there (up to 3 at once).</li>
         <li><b>Gold</b> accrues with territory. Build <b>Cities</b> for more troops and gold, <b>Posts</b> to harden a border, and a <b>Silo</b> to launch <b>Atom bombs</b>.</li>
         <li>Tap one of your outgoing attack chips to <b>retreat</b> and recover most of those troops.</li>
@@ -459,6 +461,8 @@ const COST = {
   silo: P => 3500 * (1 + P.nb.silo),
   atom: () => ATOM_COST,
 };
+const PLAYER_GROWTH = { easy: 1.5, normal: 1.4, hard: 1.15 };   // regrowth edge for the human, who can't click as often as bots think
+const GROW_PEAK = 0.41;              // share of max troops where regrowth is fastest: 0.7 / 1.7, from troopGrowth()
 const DIFF = {
   easy:   { think: [28, 44], ratio: 0.25, expandAt: 0.40, attackAt: 0.75, need: 0.70, posts: false, nukes: false, humanBias: 0.6, boatEvery: 400 },
   normal: { think: [14, 26], ratio: 0.35, expandAt: 0.28, attackAt: 0.55, need: 0.45, posts: true,  nukes: false, humanBias: 1.0, boatEvery: 220 },
@@ -715,6 +719,12 @@ function makePlayer(id, name, color, human, diff) {
   };
 }
 function maxTroops(P) { return 3000 + P.tiles * 30 + P.nb.city * 12000; }
+function troopGrowth(P) {                                                   // per tick
+  const mx = maxTroops(P);
+  if (P.troops >= mx) return -(P.troops - mx) * 0.02;
+  const edge = P.human ? PLAYER_GROWTH[settings.diff] || 1 : 1;
+  return (2 + Math.pow(Math.max(P.troops, 1), 0.7) / 30) * (1 - P.troops / mx) * 2.1 * edge;
+}
 function goldRate(P) { return 0.3 + P.tiles * 0.003 + P.nb.city * 1.0; }   // per tick
 
 function upd(i) {
@@ -1125,9 +1135,7 @@ function tick() {
 
   for (let k = 1; k < players.length; k++) {
     const P = players[k]; if (!P.alive) continue;
-    const mx = maxTroops(P);
-    if (P.troops < mx) P.troops += (2 + Math.pow(Math.max(P.troops, 1), 0.7) / 30) * (1 - P.troops / mx) * 2.1;
-    else P.troops -= (P.troops - mx) * 0.02;
+    P.troops += troopGrowth(P);
     P.gold += goldRate(P);
   }
   for (let j = attacks.length - 1; j >= 0; j--) if (attacks[j]) stepAttack(attacks[j]);
@@ -1403,13 +1411,14 @@ function drawMissiles(s, now) {
 /* ======================================================================
    HUD
    ====================================================================== */
+$('troopPeak').style.left = GROW_PEAK * 100 + '%';
 function updateHud() {
   if (!me) return;
   const mx = maxTroops(me);
   $('troopVal').innerHTML = `${fmt(me.troops)} <small>/ ${fmt(mx)}</small>`;
   $('troopBar').style.width = clamp(me.troops / mx * 100, 0, 100) + '%';
-  const opt = me.troops / mx;
-  $('troopMax').textContent = opt > 0.85 ? 'full: attack!' : opt < 0.25 ? 'regrouping' : '';
+  const opt = me.troops / mx, gr = troopGrowth(me) * 10;
+  $('troopMax').textContent = (gr < 0 ? '-' : '+') + fmt(Math.abs(gr)) + '/s' + (opt > 0.6 ? ' · attack!' : opt < 0.2 ? ' · hold' : '');
   $('goldVal').textContent = fmt(me.gold);
   $('goldRate').textContent = '+' + fmt(goldRate(me) * 10) + '/s';
   $('landPct').textContent = (me.tiles / Math.max(1, landCount) * 100).toFixed(1) + '% land · ' + fmt(me.tiles) + ' tiles';
