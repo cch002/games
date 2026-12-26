@@ -316,7 +316,7 @@
 
 <div id="hud" class="pill hidden">
   <div class="stat">
-    <div class="lbl"><span>Troops</span><span id="troopMax"></span></div>
+    <div class="lbl"><span>Troops <b id="cheatTag" style="color:var(--amber)"></b></span><span id="troopMax"></span></div>
     <div class="val" id="troopVal">0</div>
     <div class="bar" title="The mark is where troops regrow fastest"><i id="troopBar"></i><u id="troopPeak"></u></div>
   </div>
@@ -395,6 +395,11 @@
       </div>
     </div>
 
+    <div class="field">
+      <label for="cheatIn"><span>Cheat: troop growth</span><b id="cheatVal">Off</b></label>
+      <input type="range" id="cheatIn" min="1" max="50" value="1">
+    </div>
+
     <button class="go" id="startBtn">Deploy</button>
     <button class="ghost hidden" id="resumeBtn">Resume game</button>
 
@@ -407,6 +412,7 @@
         <li>Tap land across water and a <b>boat</b> sails your troops there (up to 3 at once).</li>
         <li><b>Gold</b> accrues with territory. Build <b>Cities</b> for more troops and gold, <b>Posts</b> to harden a border, and a <b>Silo</b> to launch <b>Atom bombs</b>.</li>
         <li>Tap one of your outgoing attack chips to <b>retreat</b> and recover most of those troops.</li>
+        <li><b>Cheat:</b> the troop growth slider multiplies how fast your troops regrow. Open the menu to change it mid-game.</li>
         <li>Own 80% of the land, or be the last one standing, to win.</li>
         <li>Drag to pan, pinch or scroll to zoom. Keys: <kbd>1</kbd>&ndash;<kbd>0</kbd> ratio, <kbd>C</kbd> <kbd>D</kbd> <kbd>S</kbd> <kbd>N</kbd> build, <kbd>H</kbd> home, <kbd>Space</kbd> pause.</li>
       </ul>
@@ -504,7 +510,7 @@ const cam = { x: 0, y: 0, s: 2, min: 0.5, max: 40 };
 const front = [];
 const NBa = new Int32Array(4), NBb = new Int32Array(4), NBc = new Int32Array(4);
 
-const settings = { name: '', color: HUMAN_COLORS[0], map: 'continents', size: 'm', bots: 14, diff: 'normal' };
+const settings = { name: '', color: HUMAN_COLORS[0], map: 'continents', size: 'm', bots: 14, diff: 'normal', cheat: 1 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('frontlines.settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('frontlines.settings', JSON.stringify(settings)); } catch (e) {} }
 
@@ -722,8 +728,9 @@ function maxTroops(P) { return 3000 + P.tiles * 30 + P.nb.city * 12000; }
 function troopGrowth(P) {                                                   // per tick
   const mx = maxTroops(P);
   if (P.troops >= mx) return -(P.troops - mx) * 0.02;
-  const edge = P.human ? PLAYER_GROWTH[settings.diff] || 1 : 1;
-  return (2 + Math.pow(Math.max(P.troops, 1), 0.7) / 30) * (1 - P.troops / mx) * 2.1 * edge;
+  const edge = P.human ? (PLAYER_GROWTH[settings.diff] || 1) * settings.cheat : 1;
+  const g = (2 + Math.pow(Math.max(P.troops, 1), 0.7) / 30) * (1 - P.troops / mx) * 2.1 * edge;
+  return Math.min(g, mx - P.troops);     // big cheat multipliers must not overshoot the cap
 }
 function goldRate(P) { return 0.3 + P.tiles * 0.003 + P.nb.city * 1.0; }   // per tick
 
@@ -1419,6 +1426,7 @@ function updateHud() {
   $('troopBar').style.width = clamp(me.troops / mx * 100, 0, 100) + '%';
   const opt = me.troops / mx, gr = troopGrowth(me) * 10;
   $('troopMax').textContent = (gr < 0 ? '-' : '+') + fmt(Math.abs(gr)) + '/s' + (opt > 0.6 ? ' · attack!' : opt < 0.2 ? ' · hold' : '');
+  $('cheatTag').textContent = settings.cheat > 1 ? settings.cheat + '×' : '';
   $('goldVal').textContent = fmt(me.gold);
   $('goldRate').textContent = '+' + fmt(goldRate(me) * 10) + '/s';
   $('landPct').textContent = (me.tiles / Math.max(1, landCount) * 100).toFixed(1) + '% land · ' + fmt(me.tiles) + ' tiles';
@@ -1675,6 +1683,10 @@ $('nameIn').value = settings.name;
 $('nameIn').addEventListener('input', e => { settings.name = e.target.value; saveSettings(); });
 $('botsIn').value = settings.bots; $('botsVal').textContent = settings.bots;
 $('botsIn').addEventListener('input', e => { settings.bots = Number(e.target.value); $('botsVal').textContent = settings.bots; saveSettings(); });
+settings.cheat = clamp(Math.round(Number(settings.cheat)) || 1, 1, 50);
+function syncCheat() { $('cheatVal').textContent = settings.cheat > 1 ? settings.cheat + '×' : 'Off'; }
+$('cheatIn').value = settings.cheat; syncCheat();
+$('cheatIn').addEventListener('input', e => { settings.cheat = Number(e.target.value); syncCheat(); saveSettings(); if (me) updateHud(); });
 (function swatches() {
   const el = $('swatches');
   if (!HUMAN_COLORS.includes(settings.color)) settings.color = HUMAN_COLORS[0];
